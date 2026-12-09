@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Escalation & Handoff Calibration — Concept for Netomi</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel2: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --green: #4ade80;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .chip {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(56,189,248,0.14);
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-bottom: 7px;
+    }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    .note { color: var(--muted); font-size: 14px; max-width: 840px; }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 780px) { .controls { grid-template-columns: 1fr; } }
+    .ctrl label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .ctrl input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+    .mcard {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .mlabel { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .mval { font-size: 22px; font-weight: 700; margin-top: 3px; }
+    .ticket-list { display: grid; gap: 12px; }
+    .ticket {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--green);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .ticket.ESCALATE { border-left-color: var(--amber); }
+    .t-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .t-title { font-weight: 700; font-size: 15px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .badge.AUTO { background: rgba(74,222,128,0.18); color: var(--green); }
+    .badge.ESCALATE { background: rgba(251,191,36,0.18); color: var(--amber); }
+    .t-meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .handoff {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    .handoff strong { color: var(--cyan); }
+    footer { margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="chip">Unofficial Concept by Khushboo Malik for Netomi</div>
+      <h1>Support Agent Escalation & Structured Handoff Console</h1>
+      <p class="note">
+        I was looking at how Netomi balances automated ticket deflection with human escalation, and noticed how hard it is to tune confidence and refund thresholds without hurting CSAT or passing messy context to agents. So I built a small calibration console that previews routing changes across sample tickets and generates a verified 3-line handoff brief.
+      </p>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl">
+        <label>Min Confidence for Auto-Resolve: <strong id="confLbl">82%</strong></label>
+        <input type="range" id="confSlider" min="60" max="95" value="82" />
+      </div>
+      <div class="ctrl">
+        <label>Max Auto-Refund Cap: <strong id="capLbl">$100</strong></label>
+        <input type="range" id="capSlider" min="25" max="300" step="25" value="100" />
+      </div>
+      <div class="ctrl">
+        <label><input type="checkbox" id="vipEsc" checked /> Always escalate VIP / Chargeback risk</label>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="mcard"><div class="mlabel">Auto-Resolved</div><div class="mval" id="mAuto" style="color:var(--green)">0</div></div>
+      <div class="mcard"><div class="mlabel">Escalated to Human</div><div class="mval" id="mEsc" style="color:var(--amber)">0</div></div>
+      <div class="mcard"><div class="mlabel">Deflection Rate</div><div class="mval" id="mRate" style="color:var(--cyan)">0%</div></div>
+      <div class="mcard"><div class="mlabel">Policy Risk Caught</div><div class="mval" id="mRisk">0</div></div>
+    </div>
+
+    <div class="ticket-list" id="ticketsWrap"></div>
+
+    <footer>
+      Mock ticket dataset only. Built by Khushboo Malik (github.com/Khushboo-Malik).
+    </footer>
+  </div>
+
+  <script>
+    const TICKETS = [
+      {
+        id: "TK-4910",
+        customer: "Riya Menon (Standard)",
+        issue: "Order #88214 delayed by 2 days, asking for tracking update",
+        confidence: 94,
+        refundAmount: 0,
+        vipOrRisk: false,
+        policyRule: "Shipping Status Lookup v2.1",
+        verifiedFacts: "Carrier scan shows out for delivery today 14:30. No refund requested.",
+        suggestedReply: "Shared live carrier tracking link and confirmed delivery window for today."
+      },
+      {
+        id: "TK-4911",
+        customer: "Daniel Brooks (VIP Enterprise)",
+        issue: "Duplicate billing charge on annual seat upgrade ($240)",
+        confidence: 88,
+        refundAmount: 240,
+        vipOrRisk: true,
+        policyRule: "Billing Duplicate Refund & Chargeback Guard",
+        verifiedFacts: "Two identical webhook settlements found on invoice INV-7731. Account flagged VIP.",
+        suggestedReply: "Refund $240 on duplicate charge ch_mock_7731 and waive late fee."
+      },
+      {
+        id: "TK-4912",
+        customer: "Karan Verma (Standard)",
+        issue: "Wants partial refund ($75) for damaged accessory in bundle",
+        confidence: 79,
+        refundAmount: 75,
+        vipOrRisk: false,
+        policyRule: "Damaged Item Return Policy §4.2",
+        verifiedFacts: "Photo uploaded; item within 14-day return window; bundle prorated value is $75.",
+        suggestedReply: "Issue $75 partial credit without requiring return shipment."
+      },
+      {
+        id: "TK-4913",
+        customer: "Elena Park (Standard)",
+        issue: "Cancel subscription and refund last month ($49) billed yesterday",
+        confidence: 91,
+        refundAmount: 49,
+        vipOrRisk: false,
+        policyRule: "48-Hour Grace Cancellation Policy §2.1",
+        verifiedFacts: "Renewal billed 19 hours ago; zero usage since renewal timestamp.",
+        suggestedReply: "Cancelled renewal and processed $49 refund back to original card."
+      },
+      {
+        id: "TK-4914",
+        customer: "Samir Patel (Risk Flagged)",
+        issue: "Threatening bank chargeback on $150 digital license",
+        confidence: 71,
+        refundAmount: 150,
+        vipOrRisk: true,
+        policyRule: "Chargeback Dispute Protocol §7.0",
+        verifiedFacts: "License key already activated across 3 seats; customer requested full reversal.",
+        suggestedReply: "Review activation logs with billing specialist before offering partial credit."
+      }
+    ];
+
+    function render() {
+      const minConf = Number(document.getElementById("confSlider").value);
+      const maxCap = Number(document.getElementById("capSlider").value);
+      const vipEsc = document.getElementById("vipEsc").checked;
+      document.getElementById("confLbl").textContent = minConf + "%";
+      document.getElementById("capLbl").textContent = "$" + maxCap;
+
+      let auto = 0, esc = 0, riskCaught = 0;
+
+      const html = TICKETS.map(t => {
+        const reasons = [];
+        if (t.confidence < minConf) reasons.push(`Confidence ${t.confidence}% < ${minConf}% threshold`);
+        if (t.refundAmount > maxCap) reasons.push(`Refund $${t.refundAmount} exceeds $${maxCap} auto-cap`);
+        if (vipEsc && t.vipOrRisk) reasons.push("VIP / Chargeback risk override active");
+
+        const escalate = reasons.length > 0;
+        if (escalate) {
+          esc++;
+          if (t.vipOrRisk || t.refundAmount > maxCap) riskCaught++;
+        } else {
+          auto++;
+        }
+
+        return `
+          <div class="ticket ${escalate ? "ESCALATE" : "AUTO"}">
+            <div class="t-top">
+              <div class="t-title">${t.id}: ${t.issue}</div>
+              <span class="badge ${escalate ? "ESCALATE" : "AUTO"}">${escalate ? "ESCALATE WITH BRIEF" : "AUTO-RESOLVE"}</span>
+            </div>
+            <div class="t-meta">
+              Customer: <strong>${t.customer}</strong> &middot;
+              AI Confidence: <strong>${t.confidence}%</strong> &middot;
+              Refund: <strong>$${t.refundAmount}</strong> &middot;
+              Policy: ${t.policyRule}
+            </div>
+            <div class="handoff">
+              ${escalate
+                ? `<strong>Why escalated:</strong> ${reasons.join("; ")}<br/>
+                   <strong>Verified facts:</strong> ${t.verifiedFacts}<br/>
+                   <strong>Drafted next step for human agent:</strong> ${t.suggestedReply}`
+                : `<strong>Auto-action taken:</strong> ${t.suggestedReply}<br/>
+                   <strong>Verified facts:</strong> ${t.verifiedFacts}`
+              }
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("ticketsWrap").innerHTML = html;
+      document.getElementById("mAuto").textContent = auto;
+      document.getElementById("mEsc").textContent = esc;
+      document.getElementById("mRate").textContent = Math.round((auto / TICKETS.length) * 100) + "%";
+      document.getElementById("mRisk").textContent = riskCaught;
+    }
+
+    ["confSlider", "capSlider", "vipEsc"].forEach(id => {
+      document.getElementById(id).addEventListener("input", render);
+      document.getElementById(id).addEventListener("change", render);
+    });
+    render();
+  </script>
+</body>
+</html>
